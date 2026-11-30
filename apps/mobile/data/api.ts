@@ -456,6 +456,15 @@ class ApiClient {
     );
   }
 
+  // POST /api/me/push-devices — 204, no body. Registers this device's Expo
+  // push token for the signed-in user (server/internal/pushnotify).
+  async registerPushDevice(token: string, platform: "ios" | "android"): Promise<void> {
+    await this.fetch<void>("/api/me/push-devices", {
+      method: "POST",
+      body: JSON.stringify({ token, platform }),
+    });
+  }
+
   // --- Notification preferences ---
   async getNotificationPreferences(
     opts?: { signal?: AbortSignal },

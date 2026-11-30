@@ -155,3 +155,30 @@ Edit `EXPO_PUBLIC_API_URL` in `.env.staging`, `.env.production.local`, or `.env.
 - For an installed **Release build**: re-run the `ios:mobile:device:staging:release` command — the value is baked into the embedded bundle at build time.
 
 For local backend testing, use your Mac's LAN IP (`ipconfig getifaddr en0`), not `localhost`.
+
+## Release to TestFlight
+
+Debug builds run JavaScript through Metro in development mode and are much slower than what users get. To ship a Release build to testers, build on EAS and submit to TestFlight.
+
+One-time setup:
+
+1. Join the Apple Developer Program and create the app in App Store Connect with a bundle id you own.
+2. From `apps/mobile/`, sign in and create the EAS project: `npx eas-cli@latest login`, then `npx eas-cli@latest project:init`. Note the project id it prints.
+3. Put the release values in `.env.production.local` (git-ignored), which the `testflight` script loads:
+
+   ```bash
+   EAS_PROJECT_ID=<project id>
+   EXPO_OWNER=<expo account or organization>
+   EXPO_BUNDLE_IDENTIFIER_PROD=<your bundle id>
+   EXPO_PUBLIC_API_URL=https://<your backend>
+   EXPO_PUBLIC_WEB_URL=https://<your web app>
+   ```
+
+4. EAS builds in the cloud from the repository, where that file does not exist, so create the same five values as EAS environment variables for the `production` environment, e.g. `npx eas-cli@latest env:create --environment production --name EXPO_PUBLIC_API_URL --value https://... --visibility plaintext`.
+5. On the first build, let EAS create the distribution certificate and an Apple Push Notifications key when it asks. The push key is what lets the Expo push service deliver notifications to this app.
+
+Each release: `pnpm testflight` (from `apps/mobile/`). EAS bumps the build number, builds, and submits to App Store Connect. External (public link) testers get a build after Apple's beta review, which the first build of each version goes through.
+
+## Push notifications
+
+The server sends a push for every new inbox notification and every completed chat reply, to each device the user signed in on. Members turn them off per workspace with the "System notifications" setting (and "Chat replies" for chat). Push needs the EAS project id (above) in the build; simulators do not receive pushes. Self-hosted servers can set `EXPO_ACCESS_TOKEN` when the Expo project requires access tokens for push.

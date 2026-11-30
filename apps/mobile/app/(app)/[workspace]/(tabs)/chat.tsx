@@ -42,7 +42,12 @@ import {
   Platform,
   View,
 } from "react-native";
-import { router, useFocusEffect, useIsFocused } from "expo-router";
+import {
+  router,
+  useFocusEffect,
+  useIsFocused,
+  useLocalSearchParams,
+} from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   Agent,
@@ -446,6 +451,24 @@ export default function ChatTab() {
   useEffect(() => {
     if (selectRequest && selectRequest === appliedSelect) consumeSelect();
   }, [selectRequest, appliedSelect, consumeSelect]);
+
+  // A tapped chat-reply notification opens its session via `?session=`
+  // (lib/push-target.ts). Applied once, then cleared so a later tab switch
+  // does not snap back to it.
+  const { session: sessionParam } = useLocalSearchParams<{ session?: string }>();
+  const [appliedSessionParam, setAppliedSessionParam] = useState<string | null>(null);
+  if (sessionParam && sessionParam !== appliedSessionParam) {
+    setAppliedSessionParam(sessionParam);
+    setSelectedAgentId(null);
+    setActiveSessionId(sessionParam);
+  } else if (!sessionParam && appliedSessionParam) {
+    setAppliedSessionParam(null);
+  }
+  useEffect(() => {
+    if (sessionParam && sessionParam === appliedSessionParam) {
+      router.setParams({ session: undefined });
+    }
+  }, [sessionParam, appliedSessionParam]);
 
   const handleDeleteActive = useCallback(() => {
     if (!activeSession) return;

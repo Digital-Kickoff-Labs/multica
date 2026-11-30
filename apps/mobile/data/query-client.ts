@@ -14,7 +14,15 @@
  * Web/desktop use a different QueryClient (packages/core/query-client.ts).
  * Mobile maintains its own to keep React Native deps out of shared code.
  */
-import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  type Query,
+} from "@tanstack/react-query";
+import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
+import type { PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
+import Storage from "expo-sqlite/kv-store";
 import { AppState, type AppStateStatus } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 
@@ -60,3 +68,50 @@ onlineManager.setEventListener((setOnline) => {
     setOnline(state.isConnected === true);
   });
 });
+
+// ── Disk persistence ────────────────────────────────────────────────
+// A cold start used to wait for /workspaces, then the inbox, before the
+// first screen drew anything. The last successful lists are now kept on
+// disk and painted immediately; `onPersistRestored` then marks every
+// restored query stale so the visible ones refetch in the background
+// (including caches whose staleTime is Infinity and that only realtime
+// keeps fresh, since the first socket connection is not a reconnect).
+//
+// Only workspace-scoped lists and records are persisted. Sign-out runs
+// `queryClient.clear()`, which the persister writes through, so nothing
+// survives into the next account.
+const PERSISTED_ROOTS = new Set([
+  "workspaces",
+  "inbox",
+  "issues",
+  "issue-statuses",
+  "chat",
+  "members",
+  "agents",
+  "squads",
+  "labels",
+  "projects",
+  "pins",
+]);
+
+export function shouldPersistQuery(query: Pick<Query, "queryKey" | "state">): boolean {
+  if (query.state.status !== "success") return false;
+  const root = query.queryKey[0];
+  return typeof root === "string" && PERSISTED_ROOTS.has(root);
+}
+
+export const persistOptions: Omit<PersistQueryClientOptions, "queryClient"> = {
+  persister: createAsyncStoragePersister({
+    storage: Storage,
+    key: "multica-query-cache",
+    throttleTime: 2000,
+  }),
+  maxAge: 3 * 24 * 60 * 60 * 1000,
+  // Bump when a persisted cache shape changes incompatibly.
+  buster: "1",
+  dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
+};
+
+export function onPersistRestored(): void {
+  void queryClient.invalidateQueries();
+}

@@ -13,7 +13,13 @@ import { create } from "zustand";
 import type { User } from "@multica/core/types";
 import { api, ApiError } from "./api";
 import { clearToken, getToken, setToken } from "./secure-storage";
-import { invalidateSessionEpoch } from "./session-epoch";
+import { clearCachedUser, readCachedUser, writeCachedUser } from "./cached-user";
+import {
+  currentSessionEpoch,
+  invalidateSessionEpoch,
+  sessionEpochChanged,
+} from "./session-epoch";
+import { unregisterPushDevice } from "@/lib/push-device";
 import { useWorkspaceStore } from "./workspace-store";
 
 interface AuthState {
@@ -44,21 +50,36 @@ export const useAuthStore = create<AuthState>((set) => ({
       return;
     }
     api.setToken(token);
+    // Show the app right away with the last known profile; /api/me below
+    // confirms the session (a 401 there signs out through the API client's
+    // unauthorized hook) and refreshes the profile.
+    const cached = await readCachedUser();
+    if (cached) set({ user: cached, isLoading: false });
+    const epoch = currentSessionEpoch();
     try {
       const user = await api.getMe();
+      if (sessionEpochChanged(epoch)) {
+        set({ isLoading: false });
+        return;
+      }
       set({ user, isLoading: false });
+      void writeCachedUser(user);
     } catch (err) {
       // Only clear token on a genuine 401. Network blips / 5xx keep the
-      // token so the next launch (or a manual refresh) can retry.
+      // token (and the cached profile) so the app stays usable offline and
+      // the next launch can retry.
       if (err instanceof ApiError && err.status === 401) {
         // Synchronous first, before the awaited delete: anything already
         // in flight has to learn the credential is dead now, not once the
         // Keychain write lands.
         invalidateSessionEpoch();
         await clearToken();
+        void clearCachedUser();
         api.setToken(null);
+        set({ user: null, isLoading: false });
+        return;
       }
-      set({ user: null, isLoading: false });
+      if (!cached) set({ user: null, isLoading: false });
     }
   },
 
@@ -75,6 +96,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     await setToken(token);
     api.setToken(token);
     set({ user });
+    void writeCachedUser(user);
     return user;
   },
 
@@ -83,10 +105,15 @@ export const useAuthStore = create<AuthState>((set) => ({
     // below is async, so until it lands a concurrent read still returns the
     // token being removed — the epoch is what makes this instant.
     invalidateSessionEpoch();
+    unregisterPushDevice(api.getToken());
     await clearToken();
+    void clearCachedUser();
     api.setToken(null);
     set({ user: null });
   },
 
-  setUser: (user) => set({ user }),
+  setUser: (user) => {
+    set({ user });
+    void writeCachedUser(user);
+  },
 }));
