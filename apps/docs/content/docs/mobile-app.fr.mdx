@@ -103,6 +103,10 @@ Modifier directement `.env.production` change la configuration de production de 
 
 Pour le développement mobile, l'utilisation du Simulateur ou la connexion à l'environnement de staging, consultez [`apps/mobile/README.md`](https://github.com/multica-ai/multica/blob/main/apps/mobile/README.md) dans le dépôt.
 
+## Notifications
+
+L'app reçoit une notification push pour chaque nouvelle notification de la boîte de réception et chaque réponse de chat terminée, et la pastille de l'icône affiche le nombre de notifications non lues. Toucher une notification ouvre l'issue ou le chat concerné. Désactivez-les par espace de travail dans **More → Settings → Notifications** avec **System notifications** (ou seulement **Chat replies**). Le push nécessite un build rattaché à un projet EAS : une copie personnelle signée gratuitement comme ci-dessus ne reçoit pas de push ; voir `apps/mobile/README.md` dans le dépôt pour les versions TestFlight.
+
 ## Étapes suivantes
 
 - [Démarrage rapide](/cloud-quickstart) — effectuer votre première exécution.

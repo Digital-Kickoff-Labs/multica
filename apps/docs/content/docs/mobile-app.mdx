@@ -103,6 +103,10 @@ Editing `.env.production` directly changes the production configuration of the c
 
 For mobile development, using the Simulator, or connecting to staging, see [`apps/mobile/README.md`](https://github.com/multica-ai/multica/blob/main/apps/mobile/README.md) in the repository.
 
+## Notifications
+
+The app receives a push notification for each new inbox notification and each finished chat reply, and the app icon badge shows your unread inbox count. Tapping a notification opens the issue or chat it is about. Turn them off per workspace in **More → Settings → Notifications** with **System notifications** (or only **Chat replies**). Push needs a build tied to an EAS project, so a personal copy built with the free signing above does not receive pushes; see `apps/mobile/README.md` in the repository for TestFlight releases.
+
 ## Next steps
 
 - [Quickstart](/cloud-quickstart) — complete your first run.

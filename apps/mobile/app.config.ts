@@ -61,12 +61,18 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         : isStaging
           ? (process.env.EXPO_BUNDLE_IDENTIFIER_STAGING ?? "ai.multica.mobile.staging")
           : (process.env.EXPO_BUNDLE_IDENTIFIER_DEV ?? "ai.multica.mobile.dev"),
+      // The app only uses standard HTTPS/TLS, which is exempt. Declaring it
+      // here skips App Store Connect's export-compliance question on every
+      // TestFlight upload.
+      config: { usesNonExemptEncryption: false },
     },
     plugins: [
       "expo-router",
       "expo-image",
       "expo-localization",
       "expo-secure-store",
+      // Adds the push entitlement (aps-environment) on prebuild.
+      "expo-notifications",
       "@react-native-community/datetimepicker",
       "react-native-enriched-markdown",
       [
@@ -94,6 +100,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
     ],
-    extra: { APP_ENV: env },
+    // EAS project the push tokens and cloud builds belong to. Set
+    // EAS_PROJECT_ID (and EXPO_OWNER for an organization account) once the
+    // project exists; without it the app runs but does not register for push.
+    ...(process.env.EXPO_OWNER ? { owner: process.env.EXPO_OWNER } : {}),
+    extra: {
+      APP_ENV: env,
+      ...(process.env.EAS_PROJECT_ID
+        ? { eas: { projectId: process.env.EAS_PROJECT_ID } }
+        : {}),
+    },
   };
 };
