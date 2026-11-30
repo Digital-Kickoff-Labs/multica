@@ -46,6 +46,7 @@ import (
 	obsmetrics "github.com/multica-ai/multica/server/internal/metrics"
 	"github.com/multica-ai/multica/server/internal/middleware"
 	"github.com/multica-ai/multica/server/internal/projectaccess"
+	"github.com/multica-ai/multica/server/internal/pushnotify"
 	"github.com/multica-ai/multica/server/internal/realtime"
 	"github.com/multica-ai/multica/server/internal/seatcapacity"
 	"github.com/multica-ai/multica/server/internal/service"
@@ -868,6 +869,15 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 	// installation is a bring-your-own-app (BYO) install carrying its OWN
 	// app-level token, so a per-installation Slack Factory is registered and the
 	// Supervisor drives one Socket Mode connection per installation (like Feishu).
+	// Mobile push notifications: new inbox items and chat replies go to the
+	// recipient's registered devices through the Expo push service. Sends run
+	// on the notifier's own workers, never on the publishing request.
+	if bus != nil {
+		pushnotify.New(queries, pushnotify.QueriesPreferenceLoader(queries),
+			pushnotify.NewExpoClient(os.Getenv("EXPO_ACCESS_TOKEN")), slog.Default()).
+			Register(context.Background(), bus)
+	}
+
 	if slackKey, err := secretbox.LoadKey("MULTICA_SLACK_SECRET_KEY"); err == nil {
 		box, err := newSecretBox("MULTICA_SLACK_SECRET_KEY", slackKey)
 		if err != nil {
@@ -1923,6 +1933,8 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		// account records follow the person who started a run of their own
 		// agent (RequireTrigger).
 		r.With(h.RequireSelf).Patch("/api/me", h.UpdateMe)
+		r.With(handler.RequireHumanActor).Post("/api/me/push-devices", h.RegisterPushDevice)
+		r.With(handler.RequireHumanActor).Delete("/api/me/push-devices", h.UnregisterPushDevice)
 		r.With(h.RequireTrigger).Patch("/api/me/onboarding", h.PatchOnboarding)
 		r.With(h.RequireTrigger).Post("/api/me/onboarding/complete", h.CompleteOnboarding)
 		r.With(h.RequireTrigger).Post("/api/me/onboarding/cloud-waitlist", h.JoinCloudWaitlist)
