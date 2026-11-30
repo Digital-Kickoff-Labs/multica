@@ -1,12 +1,15 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { queryClient } from "./query-client";
+import { queryClient, shouldPersistQuery } from "./query-client";
 import { inboxKeys, inboxListOptions, inboxUnreadSummaryOptions } from "./queries/inbox";
 
 const api = vi.hoisted(() => ({ listInbox: vi.fn(), getInboxUnreadSummary: vi.fn() }));
 vi.mock("@/data/api", () => ({ api }));
 vi.mock("react-native", () => ({ AppState: { addEventListener: () => ({ remove: vi.fn() }) } }));
 vi.mock("@react-native-community/netinfo", () => ({ default: { addEventListener: () => vi.fn() } }));
+vi.mock("expo-sqlite/kv-store", () => ({
+  default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() },
+}));
 
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => queryClient.clear());
@@ -42,4 +45,15 @@ it("keeps the retry policy for other query families", async () => {
   const queryFn = vi.fn().mockRejectedValueOnce(Object.assign(new Error("busy"), { status: 503 })).mockResolvedValue("ok");
   await expect(queryClient.fetchQuery({ queryKey: ["other"], queryFn, retryDelay: 0 })).resolves.toBe("ok");
   expect(queryFn).toHaveBeenCalledTimes(2);
+});
+
+it("persists only successful workspace lists and records", () => {
+  const ok = { status: "success" } as never;
+  expect(shouldPersistQuery({ queryKey: ["inbox", "ws-1", "list"], state: ok })).toBe(true);
+  expect(shouldPersistQuery({ queryKey: ["workspaces"], state: ok })).toBe(true);
+  expect(shouldPersistQuery({ queryKey: ["config"], state: ok })).toBe(false);
+  expect(shouldPersistQuery({ queryKey: ["task-messages", "t1"], state: ok })).toBe(false);
+  expect(
+    shouldPersistQuery({ queryKey: ["inbox", "ws-1", "list"], state: { status: "error" } as never }),
+  ).toBe(false);
 });

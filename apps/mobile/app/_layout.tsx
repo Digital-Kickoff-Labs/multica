@@ -1,17 +1,22 @@
 import "../global.css";
 
 import { useEffect, useRef } from "react";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, InteractionManager, type AppStateStatus } from "react-native";
 import { Stack, ThemeProvider, router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { PortalHost } from "@rn-primitives/portal";
 import { api } from "@/data/api";
 import { maybeRenewSession } from "@/data/session-renewal";
-import { queryClient } from "@/data/query-client";
+import {
+  onPersistRestored,
+  persistOptions,
+  queryClient,
+} from "@/data/query-client";
 import { useAuthStore } from "@/data/auth-store";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { SessionActivityBoundary } from "@/components/auth/session-activity-boundary";
@@ -19,12 +24,12 @@ import { LightboxProvider, prewarmHighlighter } from "@/lib/markdown";
 import { NAV_THEME } from "@/lib/theme";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { MobileI18nProvider } from "@/lib/i18n";
+import { usePushNotificationNavigation } from "@/lib/push-notifications";
 
 // Kick off Shiki highlighter init at module load — fires once per process,
 // finishes before the user navigates to any screen with a code block. If
 // init fails (engine unavailable) the highlighter falls back to plain
 // text; nothing here is allowed to throw.
-prewarmHighlighter();
 
 function AuthInitializer({ children }: { children: React.ReactNode }) {
   const initialize = useAuthStore((s) => s.initialize);
@@ -75,14 +80,31 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/** Opens the screen a tapped push notification points at. */
+function PushNotificationNavigation() {
+  usePushNotificationNavigation();
+  return null;
+}
+
 export default function RootLayout() {
   const { colorScheme, isDarkColorScheme } = useColorScheme();
+  // Code highlighting is first needed when a code block scrolls into view;
+  // building it after the first screen settles keeps its grammar setup off
+  // the cold-start path.
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(prewarmHighlighter);
+    return () => task.cancel();
+  }, []);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <MobileI18nProvider>
         <SafeAreaProvider>
           <KeyboardProvider>
-            <QueryClientProvider client={queryClient}>
+            <PersistQueryClientProvider
+              client={queryClient}
+              persistOptions={persistOptions}
+              onSuccess={onPersistRestored}
+            >
               <ThemeProvider value={NAV_THEME[colorScheme]}>
                 <AuthInitializer>
                   <SessionActivityBoundary>
@@ -94,11 +116,12 @@ export default function RootLayout() {
                         <Stack.Screen name="(app)" />
                       </Stack>
                       <PortalHost />
+                      <PushNotificationNavigation />
                     </LightboxProvider>
                   </SessionActivityBoundary>
                 </AuthInitializer>
               </ThemeProvider>
-            </QueryClientProvider>
+            </PersistQueryClientProvider>
           </KeyboardProvider>
         </SafeAreaProvider>
       </MobileI18nProvider>
